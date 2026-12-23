@@ -145,5 +145,5 @@ Fix it back, run `make provision && make test`, and you're back to `6 passed`.
 - `ansible/` — dynamic inventory (`inventory.py` reading `terraform output -json`) + 4 roles
 - `detections/` — `nftables/gateway.nft` and `suricata/custom.rules`
 - `tests/` — `attacks.py` + `test_detections.py`
-- `.github/workflows/sec-ci.yml` — self-hosted github actions workflow
+- `ci/sec-ci.yml` — self-hosted github actions workflow template (move to `.github/workflows/` if using actions)
 - `Makefile` — `up`, `provision`, `test`, `destroy`, `ci-run`
