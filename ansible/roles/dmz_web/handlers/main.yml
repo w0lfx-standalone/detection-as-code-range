@@ -1,0 +1,10 @@
+---
+- name: Restart dmz-web
+  ansible.builtin.systemd:
+    name: dmz-web
+    state: restarted
+
+- name: Restart nginx
+  ansible.builtin.systemd:
+    name: nginx
+    state: restarted

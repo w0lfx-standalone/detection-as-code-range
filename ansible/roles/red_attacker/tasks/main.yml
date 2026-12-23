@@ -1,0 +1,12 @@
+---
+- name: Install adversary emulation tools on red-attacker
+  ansible.builtin.apt:
+    name:
+      - nmap
+      - curl
+      - dnsutils
+      - python3-scapy
+      - python3-requests
+      - netcat-openbsd
+    state: present
+    update_cache: true

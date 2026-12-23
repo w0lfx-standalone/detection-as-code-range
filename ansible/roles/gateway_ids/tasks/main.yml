@@ -1,0 +1,120 @@
+---
+- name: Enable IPv4 forwarding
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_set: true
+    state: present
+    reload: true
+  ignore_errors: true
+
+- name: Ensure IPv4 forwarding via sysctl fallback
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-range-router.conf
+    content: "net.ipv4.ip_forward = 1\n"
+    mode: "0644"
+  register: sysctl_conf
+
+- name: Reload sysctl
+  ansible.builtin.command: sysctl --system
+  when: sysctl_conf.changed
+
+- name: Install nftables, suricata (bookworm-backports), and ethtool
+  ansible.builtin.apt:
+    name:
+      - nftables
+      - ethtool
+      - python3-yaml
+    state: present
+    update_cache: true
+
+- name: Install Suricata 7.x from bookworm-backports
+  ansible.builtin.apt:
+    name: suricata
+    default_release: bookworm-backports
+    state: present
+
+- name: Disable virtio NIC offloading on wan0, dmz0, and int0 for clean Suricata inspection
+  ansible.builtin.command: "ethtool -K {{ item }} rx off tx off gro off lro off gso off tso off"
+  loop:
+    - wan0
+    - dmz0
+    - int0
+  ignore_errors: true
+
+- name: Deploy declarative nftables firewall policy
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../detections/nftables/gateway.nft"
+    dest: /etc/nftables.conf
+    mode: "0644"
+  notify: Restart nftables
+
+- name: Enable and start nftables
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true
+    state: started
+
+- name: Deploy custom MITRE ATT&CK Suricata rules
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../detections/suricata/custom.rules"
+    dest: /etc/suricata/rules/custom.rules
+    mode: "0644"
+  notify: Restart suricata
+
+- name: Configure Suricata YAML (JA4, eve.json, custom.rules, af-packet interfaces)
+  ansible.builtin.copy:
+    dest: /usr/local/bin/configure_suricata.py
+    mode: "0755"
+    content: |
+      #!/usr/bin/env python3
+      import yaml
+
+      path = "/etc/suricata/suricata.yaml"
+      with open(path, "r") as f:
+          cfg = yaml.safe_load(f)
+
+      # Ensure custom.rules is loaded
+      cfg["default-rule-path"] = "/etc/suricata/rules"
+      cfg["rule-files"] = ["custom.rules"]
+
+      # enable ja3 on suricata 7.x and ja4 on 8.x+
+      tls = cfg.setdefault("app-layer", {}).setdefault("protocols", {}).setdefault("tls", {})
+      tls["ja3-fingerprints"] = True
+      tls["ja4-fingerprints"] = True
+
+      # watch wan0, dmz0, int0 with af-packet
+      cfg["af-packet"] = [
+          {"interface": "wan0", "cluster-id": 97, "cluster-type": "cluster_flow", "defrag": True},
+          {"interface": "dmz0", "cluster-id": 99, "cluster-type": "cluster_flow", "defrag": True},
+          {"interface": "int0", "cluster-id": 98, "cluster-type": "cluster_flow", "defrag": True},
+      ]
+
+      # suricata requires the %YAML 1.1 header at top of file
+      with open(path, "w") as f:
+          f.write("%YAML 1.1\n---\n")
+          yaml.safe_dump(cfg, f, sort_keys=False)
+
+- name: Run Suricata YAML configuration helper
+  ansible.builtin.command: /usr/local/bin/configure_suricata.py
+  notify: Restart suricata
+
+- name: Set Suricata AF_PACKET mode in /etc/default/suricata
+  ansible.builtin.copy:
+    dest: /etc/default/suricata
+    mode: "0644"
+    content: |
+      RUN=yes
+      LISTENMODE=af-packet
+      IFACE=dmz0
+  notify: Restart suricata
+
+- name: Validate Suricata configuration
+  ansible.builtin.command: suricata -T -c /etc/suricata/suricata.yaml
+  changed_when: false
+
+- name: Enable and start Suricata
+  ansible.builtin.systemd:
+    name: suricata
+    enabled: true
+    state: started

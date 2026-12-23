@@ -1,0 +1,100 @@
+---
+- name: Install Nginx, Flask, and PostgreSQL client libraries
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - python3-flask
+      - python3-psycopg2
+    state: present
+    update_cache: true
+
+- name: Create vulnerable web app directory
+  ansible.builtin.file:
+    path: /opt/dmz_web
+    state: directory
+    mode: "0755"
+
+- name: Deploy deliberately vulnerable Flask app
+  ansible.builtin.copy:
+    dest: /opt/dmz_web/app.py
+    mode: "0644"
+    content: |
+      from flask import Flask, request, jsonify
+      import psycopg2
+
+      app = Flask(__name__)
+
+      @app.route("/health")
+      def health():
+          return jsonify({"status": "ok"}), 200
+
+      @app.route("/search")
+      def search():
+          q = request.args.get("q", "")
+          # dummy search endpoint for sqli/cmdi detection tests
+          return jsonify({"query": q, "results": []}), 200
+
+      @app.route("/api/secrets")
+      def secrets():
+          conn = psycopg2.connect(
+              host="10.50.20.10",
+              dbname="corp_db",
+              user="webapp",
+              password="range_secret_pw",
+              connect_timeout=3,
+          )
+          cur = conn.cursor()
+          cur.execute("SELECT id, account FROM secrets;")
+          rows = cur.fetchall()
+          cur.close()
+          conn.close()
+          return jsonify({"records": rows}), 200
+
+      if __name__ == "__main__":
+          app.run(host="127.0.0.1", port=5000)
+  notify: Restart dmz-web
+
+- name: Create systemd service for Flask app
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/dmz-web.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Deliberately Vulnerable DMZ Flask App
+      After=network.target
+
+      [Service]
+      ExecStart=/usr/bin/python3 /opt/dmz_web/app.py
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+  notify: Restart dmz-web
+
+- name: Enable and start dmz-web
+  ansible.builtin.systemd:
+    name: dmz-web
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: Configure Nginx reverse proxy on port 80
+  ansible.builtin.copy:
+    dest: /etc/nginx/sites-available/default
+    mode: "0644"
+    content: |
+      server {
+          listen 80 default_server;
+          location / {
+              proxy_pass http://127.0.0.1:5000;
+              proxy_set_header Host $host;
+              proxy_set_header X-Real-IP $remote_addr;
+          }
+      }
+  notify: Restart nginx
+
+- name: Enable and start Nginx
+  ansible.builtin.systemd:
+    name: nginx
+    enabled: true
+    state: started

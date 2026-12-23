@@ -1,0 +1,9 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+__pycache__/
+.pytest_cache/
+results.xml
+*.retry
+Project 2_*

@@ -1,0 +1,38 @@
+---
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name:
+      - postgresql
+      - postgresql-contrib
+    state: present
+    update_cache: true
+
+- name: Ensure PostgreSQL is running
+  ansible.builtin.systemd:
+    name: postgresql
+    enabled: true
+    state: started
+
+- name: Configure PostgreSQL to listen on internal interface
+  ansible.builtin.lineinfile:
+    path: /etc/postgresql/15/main/postgresql.conf
+    regexp: "^#?listen_addresses"
+    line: "listen_addresses = '127.0.0.1,10.50.20.10'"
+  notify: Restart postgresql
+
+- name: Allow dmz-web (10.50.10.10) in pg_hba.conf
+  ansible.builtin.lineinfile:
+    path: /etc/postgresql/15/main/pg_hba.conf
+    line: "host    corp_db         webapp          10.50.10.10/32          md5"
+    state: present
+  notify: Restart postgresql
+
+- name: Create webapp DB user, corp_db, and simulated sensitive records
+  ansible.builtin.shell: |
+    su - postgres -c "psql -tAc \"SELECT 1 FROM pg_roles WHERE rolname='webapp'\" | grep -q 1 || psql -c \"CREATE USER webapp WITH PASSWORD 'range_secret_pw';\""
+    su - postgres -c "psql -tAc \"SELECT 1 FROM pg_database WHERE datname='corp_db'\" | grep -q 1 || psql -c \"CREATE DATABASE corp_db OWNER webapp;\""
+    su - postgres -c "psql -d corp_db -c \"CREATE TABLE IF NOT EXISTS secrets (id SERIAL PRIMARY KEY, account TEXT, api_key TEXT);\""
+    su - postgres -c "psql -d corp_db -c \"INSERT INTO secrets (account, api_key) SELECT 'prod-admin', 'sk_live_demo_998877' WHERE NOT EXISTS (SELECT 1 FROM secrets);\""
+    su - postgres -c "psql -d corp_db -c \"GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO webapp;\""
+  args:
+    executable: /bin/bash

@@ -1,0 +1,24 @@
+---
+- name: Configure Edge Gateway + Firewall + Suricata IDS
+  hosts: edge_gw_ids
+  become: true
+  roles:
+    - gateway_ids
+
+- name: Configure Internal PostgreSQL Database
+  hosts: internal_db
+  become: true
+  roles:
+    - internal_db
+
+- name: Configure DMZ Vulnerable Web App
+  hosts: dmz_web
+  become: true
+  roles:
+    - dmz_web
+
+- name: Configure Red Team Attacker Runner
+  hosts: red_attacker
+  become: true
+  roles:
+    - red_attacker

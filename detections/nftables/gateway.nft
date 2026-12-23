@@ -1,0 +1,31 @@
+#!/usr/sbin/nft -f
+flush ruleset
+
+table inet range_fw {
+    chain input {
+        type filter hook input priority 0; policy accept;
+    }
+
+    chain forward {
+        type filter hook forward priority 0; policy drop;
+
+        ct state established,related accept
+
+        # only dmz-web can talk to postgres
+        ip saddr 10.50.10.10 ip daddr 10.50.20.10 tcp dport 5432 accept
+
+        # public web access
+        ip daddr 10.50.10.10 tcp dport { 80, 443 } accept
+
+        # local sinkhole ports on gw for dns/tls tests
+        ip saddr 10.50.10.10 ip daddr 10.50.10.1 udp dport 53 accept
+        ip saddr 10.50.10.10 ip daddr 10.50.10.1 tcp dport { 53, 8443 } accept
+
+        # log + drop everything else
+        log prefix "NFT_DROP_FWD: " counter drop
+    }
+
+    chain output {
+        type filter hook output priority 0; policy accept;
+    }
+}

@@ -1,0 +1,27 @@
+name: Detection-as-Code Security CI
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+jobs:
+  detection-validation:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Provision ephemeral KVM cyber range
+        run: make up
+
+      - name: Configure firewall, Suricata IDS, targets, and attacker
+        run: make provision
+
+      - name: Run MITRE ATT&CK detection regression tests
+        run: make test
+
+      - name: Teardown ephemeral infrastructure
+        if: always()
+        run: make destroy
