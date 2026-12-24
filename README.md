@@ -96,9 +96,10 @@ make bake        # installs all packages once into debian-12-range-golden.qcow2 
 
 **Run the lab:**
 ```bash
+make lint        # syntax check terraform, ansible, python, and bake.sh
 make up          # create networks, cow disks, cloud-init isos, and boot 4 vms
 make provision   # configure router, nftables, suricata, web app, postgres, attacker tools
-make test        # run the 6 pytest detection & firewall assertions
+make test        # run the 6 pytest assertions and print coverage.md
 make destroy     # delete all 4 vms, disks, and virtual networks
 ```
 
@@ -154,5 +155,6 @@ Fix it back, run `make provision && make test`, and you're back to `6 passed`.
 - `detections/` — `nftables/gateway.nft` and `suricata/custom.rules`
 - `tests/` — `attacks.py` + `test_detections.py`
 - `scripts/bake.sh` — builds/updates the golden `.qcow2` image for offline runs
+- `scripts/report.py` — turns `results.xml` into a `coverage.md` score summary
 - `ci/sec-ci.yml` — self-hosted github actions workflow template (move to `.github/workflows/` if using actions)
-- `Makefile` — `bake`, `up`, `provision`, `test`, `destroy`, `ci-run`
+- `Makefile` — `bake`, `lint`, `up`, `provision`, `test`, `destroy`, `ci-run`
