@@ -1,4 +1,10 @@
 ---
+- name: Check if attacker tools are already baked
+  ansible.builtin.command: dpkg -s nmap curl dnsutils python3-scapy python3-requests netcat-openbsd
+  register: atk_pkgs
+  changed_when: false
+  failed_when: false
+
 - name: Install adversary emulation tools on red-attacker
   ansible.builtin.apt:
     name:
@@ -10,3 +16,4 @@
       - netcat-openbsd
     state: present
     update_cache: true
+  when: atk_pkgs.rc != 0

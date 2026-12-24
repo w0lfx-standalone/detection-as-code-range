@@ -1,4 +1,10 @@
 ---
+- name: Check if web packages are already baked
+  ansible.builtin.command: dpkg -s nginx python3-flask python3-psycopg2
+  register: web_pkgs
+  changed_when: false
+  failed_when: false
+
 - name: Install Nginx, Flask, and PostgreSQL client libraries
   ansible.builtin.apt:
     name:
@@ -7,6 +13,7 @@
       - python3-psycopg2
     state: present
     update_cache: true
+  when: web_pkgs.rc != 0
 
 - name: Create vulnerable web app directory
   ansible.builtin.file:

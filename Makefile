@@ -1,8 +1,15 @@
-.PHONY: up provision test destroy ci-run
+.PHONY: bake up provision test destroy ci-run
+
+GOLDEN_IMG := /mnt/Fast_data/vm-images/debian-12-range-golden.qcow2
+RAW_IMG    := /mnt/Fast_data/vm-images/debian-12-genericcloud-amd64.qcow2
+BASE_IMG   := $(if $(wildcard $(GOLDEN_IMG)),$(GOLDEN_IMG),$(RAW_IMG))
+
+bake:
+	./scripts/bake.sh
 
 up:
-	cd terraform && terraform init -upgrade && terraform apply -auto-approve
-	@echo "Waiting 20s for Cloud-Init SSH readiness..."
+	cd terraform && terraform init -upgrade && terraform apply -auto-approve -var="base_image_path=$(BASE_IMG)"
+	@echo "waiting 20s for cloud-init ssh readiness..."
 	@sleep 20
 
 provision:
@@ -12,7 +19,7 @@ test:
 	pytest -v tests/test_detections.py --junitxml=results.xml
 
 destroy:
-	cd terraform && terraform destroy -auto-approve
+	cd terraform && terraform destroy -auto-approve -var="base_image_path=$(BASE_IMG)"
 
 ci-run:
 	$(MAKE) up

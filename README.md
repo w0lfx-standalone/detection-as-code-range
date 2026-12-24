@@ -89,12 +89,20 @@ Tested on **Pop!\_OS / Ubuntu 24.04 LTS** with hardware KVM (`/dev/kvm`).
 
 ## usage
 
+**Optional (recommended): bake a golden image once for 100% offline, ~1m runs:**
+```bash
+make bake        # installs all packages once into debian-12-range-golden.qcow2 (re-run anytime to update)
+```
+
+**Run the lab:**
 ```bash
 make up          # create networks, cow disks, cloud-init isos, and boot 4 vms
 make provision   # configure router, nftables, suricata, web app, postgres, attacker tools
 make test        # run the 6 pytest detection & firewall assertions
 make destroy     # delete all 4 vms, disks, and virtual networks
 ```
+
+> **Note on offline mode:** If `debian-12-range-golden.qcow2` exists, `make up` automatically uses it as the backing image and `make provision` skips `apt` completely—so the whole `up -> provision -> test -> destroy` loop works offline in ~1 minute.
 
 Or run the entire lifecycle in one shot (always cleans up even if tests fail):
 
@@ -145,5 +153,6 @@ Fix it back, run `make provision && make test`, and you're back to `6 passed`.
 - `ansible/` — dynamic inventory (`inventory.py` reading `terraform output -json`) + 4 roles
 - `detections/` — `nftables/gateway.nft` and `suricata/custom.rules`
 - `tests/` — `attacks.py` + `test_detections.py`
+- `scripts/bake.sh` — builds/updates the golden `.qcow2` image for offline runs
 - `ci/sec-ci.yml` — self-hosted github actions workflow template (move to `.github/workflows/` if using actions)
-- `Makefile` — `up`, `provision`, `test`, `destroy`, `ci-run`
+- `Makefile` — `bake`, `up`, `provision`, `test`, `destroy`, `ci-run`

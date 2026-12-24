@@ -19,6 +19,12 @@
   ansible.builtin.command: sysctl --system
   when: sysctl_conf.changed
 
+- name: Check if gateway packages are already baked
+  ansible.builtin.command: dpkg -s suricata nftables ethtool python3-yaml
+  register: gw_pkgs
+  changed_when: false
+  failed_when: false
+
 - name: Install nftables, suricata (bookworm-backports), and ethtool
   ansible.builtin.apt:
     name:
@@ -27,12 +33,14 @@
       - python3-yaml
     state: present
     update_cache: true
+  when: gw_pkgs.rc != 0
 
 - name: Install Suricata 7.x from bookworm-backports
   ansible.builtin.apt:
     name: suricata
     default_release: bookworm-backports
     state: present
+  when: gw_pkgs.rc != 0
 
 - name: Disable virtio NIC offloading on wan0, dmz0, and int0 for clean Suricata inspection
   ansible.builtin.command: "ethtool -K {{ item }} rx off tx off gro off lro off gso off tso off"
